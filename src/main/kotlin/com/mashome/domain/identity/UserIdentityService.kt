@@ -10,16 +10,16 @@ import java.util.*
 import kotlin.time.Duration
 
 @ApplicationScoped
-class IdentityService @Inject constructor(
-    private val repository: IdentityRepository
+class UserIdentityService @Inject constructor(
+    private val repository: UserIdentityRepository
 ) {
     suspend fun create(userId: UserId,
                communityId: CommunityId,
                email: Email,
                displayName: String,
                role: User.Role
-    ): IdentityResult {
-        val newIdentity = Identity(
+    ): UserIdentityResult {
+        val newIdentity = UserIdentity(
             id = generateId(),
             userId = userId,
             communityId = communityId,
@@ -32,53 +32,53 @@ class IdentityService @Inject constructor(
 
         return try {
             repository.create(newIdentity, password)
-            IdentityResult.Success(newIdentity)
+            UserIdentityResult.Success(newIdentity)
         } catch (_: IdentityRepositoryException.DuplicateKeyException) {
-            IdentityResult.EmailAlreadyExists(newIdentity.email)
+            UserIdentityResult.EmailAlreadyExists(newIdentity.email)
         }
     }
 
-    suspend fun update(identity: Identity): IdentityResult =
+    suspend fun update(identity: UserIdentity): UserIdentityResult =
         try {
             repository.update(identity)
-            IdentityResult.Success(identity)
+            UserIdentityResult.Success(identity)
         } catch (_: IdentityRepositoryException.DuplicateKeyException) {
-            IdentityResult.EmailAlreadyExists(identity.email)
+            UserIdentityResult.EmailAlreadyExists(identity.email)
         }
 
-    suspend fun verify(token: IdToken): IdentityResult {
+    suspend fun verify(token: IdToken): UserIdentityResult {
         val response = repository.verify(token)
         return if (response == null) {
-            IdentityResult.AuthFailed
+            UserIdentityResult.AuthFailed
         } else {
-            IdentityResult.Success(response)
+            UserIdentityResult.Success(response)
         }
     }
 
-    suspend fun verify(cookie: SessionCookie): IdentityResult {
+    suspend fun verify(cookie: UserSessionToken): UserIdentityResult {
         val response = repository.verify(cookie)
         return if (response == null) {
-            IdentityResult.AuthFailed
+            UserIdentityResult.AuthFailed
         } else {
-            IdentityResult.Success(response)
+            UserIdentityResult.Success(response)
         }
     }
 
-    suspend fun createCookie(token: IdToken, expiresIn: Duration): SessionCookieResult {
+    suspend fun createCookie(token: IdToken, expiresIn: Duration): UserSessionTokenResult {
         val response = repository.createCookie(token, expiresIn)
         return if (response == null) {
-            SessionCookieResult.AuthFailed
+            UserSessionTokenResult.AuthFailed
         } else {
-            SessionCookieResult.Success(response)
+            UserSessionTokenResult.Success(response)
         }
     }
 
-    suspend fun lookup(email: Email): IdentityResult {
+    suspend fun lookup(email: Email): UserIdentityResult {
         val response = repository.lookup(email)
         return if (response == null) {
-            IdentityResult.EmailNotFound(email)
+            UserIdentityResult.EmailNotFound(email)
         } else {
-            IdentityResult.Success(response)
+            UserIdentityResult.Success(response)
         }
     }
 

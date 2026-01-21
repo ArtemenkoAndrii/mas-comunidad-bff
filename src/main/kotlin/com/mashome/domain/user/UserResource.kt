@@ -2,7 +2,6 @@ package com.mashome.domain.user
 
 import com.mashome.common.buildBadRequest
 import com.mashome.domain.community.CommunityId
-import com.mashome.domain.identity.Identity
 import com.mashome.domain.security.SecurityRoles
 import io.quarkus.logging.Log
 import io.quarkus.security.Authenticated
@@ -34,9 +33,11 @@ class UserResource @Inject constructor(
     private val securityIdentity: SecurityIdentity,
 ) {
     @GET
-    @RolesAllowed(SecurityRoles.USER, SecurityRoles.ADMIN, SecurityRoles.GUEST)
+    @RolesAllowed(SecurityRoles.USER, SecurityRoles.ADMIN, SecurityRoles.GUEST, SecurityRoles.SERVICE)
     open suspend fun list(
-        @QueryParam("communityId") communityId: String
+         @QueryParam("communityId")
+         @NotBlank(message = "communityId is required")
+         communityId: String
     ): Response {
         val validCommunityId = CommunityId.fromStringOrNull (communityId)
             ?: return buildBadRequest(COMMUNITY_ID_INVALID)
@@ -135,9 +136,7 @@ class UserResource @Inject constructor(
     @Path("/me")
     @Authenticated
     open suspend fun me(): Response {
-        val id = (securityIdentity.principal as? Identity)?.userId
-            ?: throw UserException("Missing userId in security context")
-
+        val id = service.getCurrentUserId()
         return get(id.value)
     }
 

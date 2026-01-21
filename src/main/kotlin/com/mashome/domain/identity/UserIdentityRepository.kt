@@ -3,16 +3,16 @@ package com.mashome.domain.identity
 import com.mashome.common.Email
 import kotlin.time.Duration
 
-interface IdentityRepository {
-    suspend fun create(identity: Identity, pwd: Password)
-    suspend fun update(identity: Identity)
+interface UserIdentityRepository {
+    suspend fun create(identity: UserIdentity, pwd: Password)
+    suspend fun update(identity: UserIdentity)
     suspend fun delete(identityId: IdentityId)
 
-    suspend fun lookup(email: Email): Identity?
+    suspend fun lookup(email: Email): UserIdentity?
 
-    suspend fun verify(token: IdToken): Identity?
-    suspend fun verify(cookie: SessionCookie): Identity?
-    suspend fun createCookie(token: IdToken, expiresIn: Duration): SessionCookie?
+    suspend fun verify(token: IdToken): UserIdentity?
+    suspend fun verify(cookie: UserSessionToken): UserIdentity?
+    suspend fun createCookie(token: IdToken, expiresIn: Duration): UserSessionToken?
 }
 
 sealed class IdentityRepositoryException : RuntimeException {

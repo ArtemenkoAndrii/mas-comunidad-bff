@@ -1,12 +1,15 @@
 package com.mashome.domain.user
 
 import com.mashome.common.Email
+import com.mashome.common.UnexpectedException
 import com.mashome.domain.community.CommunityId
 import com.mashome.domain.community.CommunityResult
 import com.mashome.domain.community.CommunityService
 import com.mashome.domain.identity.Identity
-import com.mashome.domain.identity.IdentityResult
-import com.mashome.domain.identity.IdentityService
+import com.mashome.domain.identity.UserIdentity
+import com.mashome.domain.identity.UserIdentityResult
+import com.mashome.domain.identity.UserIdentityService
+import com.mashome.domain.security.IdentityPrincipal
 import io.quarkus.security.identity.SecurityIdentity
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
@@ -16,7 +19,7 @@ import java.util.*
 @ApplicationScoped
 class UserService @Inject constructor(
     val repository: UserRepository,
-    val identityService: IdentityService,
+    val userIdentityService: UserIdentityService,
     val communityService: CommunityService,
     val securityIdentity: SecurityIdentity
 ) {
@@ -40,7 +43,7 @@ class UserService @Inject constructor(
             communityId = communityId,
             role = role,
             isActive = true,
-            createdBy = currentUserId(),
+            createdBy = getCurrentUserId(),
             createdAt = Instant.now()
         )
 
@@ -84,8 +87,18 @@ class UserService @Inject constructor(
 
     suspend fun list(communityId: CommunityId): List<User> = repository.getAll(communityId)
 
+    fun getCurrentUserId(): UserId {
+        val identity = (securityIdentity.principal as? IdentityPrincipal)?.identity
+            ?: throw UnexpectedException("Security identity is empty")
+
+        val userIdentity = (identity as? UserIdentity)
+            ?: throw UnexpectedException("Unexpected user identity ${identity.javaClass}")
+
+        return userIdentity.userId
+    }
+
     private suspend fun createUserIdentity(user: User) {
-        val result = identityService.create(
+        val result = userIdentityService.create(
             userId = user.id,
             communityId = user.communityId,
             email = user.email,
@@ -94,14 +107,14 @@ class UserService @Inject constructor(
         )
 
         when(result) {
-            is IdentityResult.Success -> return
-            is IdentityResult.EmailAlreadyExists -> throw UserException("This email is already associated with an identity account")
+            is UserIdentityResult.Success -> return
+            is UserIdentityResult.EmailAlreadyExists -> throw UserException("This email is already associated with an identity account")
             else -> throw UserException("Identity creation failed")
         }
     }
 
     private suspend fun updateIdentity(email: Email, user: User) {
-        val existingIdentity = (identityService.lookup(email) as? IdentityResult.Success)?.value
+        val existingIdentity = (userIdentityService.lookup(email) as? UserIdentityResult.Success)?.value
             ?: throw UserException("There is no associated identity for this user")
 
         val updatedIdentity = existingIdentity.copy(
@@ -111,9 +124,9 @@ class UserService @Inject constructor(
             role = user.role
         )
 
-        val result = identityService.update(updatedIdentity)
+        val result = userIdentityService.update(updatedIdentity)
 
-        if (result !is IdentityResult.Success) {
+        if (result !is UserIdentityResult.Success) {
             throw UserException("Identity update failed")
         }
     }
@@ -122,12 +135,4 @@ class UserService @Inject constructor(
         communityService.getById(communityId) is CommunityResult.Success
 
     private fun generateId(): UserId = UserId( UUID.randomUUID().toString())
-
-    private fun currentUserId(): UserId {
-        val identity = securityIdentity.principal as? Identity
-            //?: throw UserException("Missing userId in security context")
-                ?: return UserId("8a951326-08f9-425c-8335-2e83479d9727")
-
-        return identity.userId
-    }
 }

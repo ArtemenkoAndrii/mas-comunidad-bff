@@ -1,11 +1,8 @@
 package com.mashome.domain.post
 
-import com.mashome.domain.identity.Identity
-import com.mashome.domain.user.UserException
 import com.mashome.domain.user.UserId
 import com.mashome.domain.user.UserResult
 import com.mashome.domain.user.UserService
-import io.quarkus.security.identity.SecurityIdentity
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import java.time.Instant
@@ -16,8 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 class CommentService @Inject constructor(
     val repository: CommentRepository,
     val postService: PostService,
-    val userService: UserService,
-    val securityIdentity: SecurityIdentity
+    val userService: UserService
 ) {
     private val userCache = ConcurrentHashMap<UserId, String>()
 
@@ -56,7 +52,7 @@ class CommentService @Inject constructor(
             id = generateId(),
             parentId = parentId,
             postId = post.value.id,
-            authorId = currentIdentity().userId,
+            authorId = userService.getCurrentUserId(),
             authorName = "",
             text = text,
             attachments = attachments,
@@ -73,7 +69,7 @@ class CommentService @Inject constructor(
         val originalComment = repository.getById(comment.id)
             ?: return CommentResult.Error.NotFound
 
-        if (originalComment.authorId != currentIdentity().userId) {
+        if (originalComment.authorId != userService.getCurrentUserId()) {
             return CommentResult.Error.Forbidden
         }
 
@@ -94,13 +90,6 @@ class CommentService @Inject constructor(
     }
 
     private fun generateId(): CommentId = CommentId( UUID.randomUUID().toString())
-
-    private fun currentIdentity(): Identity {
-        val identity = securityIdentity.principal as? Identity
-            ?: throw UserException("Missing userId in security context")
-
-        return identity
-    }
 
     private suspend fun enrich(comment: Comment): Comment {
         if (userCache[comment.authorId] == null) {

@@ -5,8 +5,7 @@ import com.mashome.domain.community.CommunityId
 import com.mashome.domain.identity.GuestAccess
 import com.mashome.domain.identity.GuestAccessId
 import com.mashome.domain.identity.GuestAccessRepository
-import com.mashome.domain.identity.GuestToken
-import com.mashome.domain.identity.GuestTokenHash
+import com.mashome.domain.identity.GuestSessionTokenHash
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +27,7 @@ class FirestoreGuestAccessRepository @Inject constructor(
         Unit
     }
 
-    override suspend fun verify(tokenHash: GuestTokenHash): GuestAccess? =
+    override suspend fun verify(tokenHash: GuestSessionTokenHash): GuestAccess? =
         withContext(Dispatchers.IO) {
             val snapshots = collection
                 .whereEqualTo(FIELD_HASH, tokenHash.value)
@@ -54,7 +53,7 @@ class FirestoreGuestAccessRepository @Inject constructor(
     private fun mapToGuestAccess(data: Map<String, Any?>): GuestAccess =
         GuestAccess(
             id = GuestAccessId(data[FIELD_ID] as String),
-            hash = GuestTokenHash(data[FIELD_HASH] as String),
+            hash = GuestSessionTokenHash(data[FIELD_HASH] as String),
             communityId = CommunityId(data[FIELD_COMMUNITY_ID] as String),
             expiresAt = Instant.ofEpochMilli((data[FIELD_EXPIRES_AT] as Number).toLong()),
             revoked = data[FIELD_REVOKED] as Boolean

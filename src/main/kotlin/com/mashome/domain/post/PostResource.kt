@@ -9,7 +9,6 @@ import com.mashome.common.toPatchField
 import com.mashome.domain.asset.Asset.Type
 import com.mashome.domain.asset.CreateAssetCommand
 import com.mashome.domain.community.CommunityId
-import com.mashome.domain.identity.Identity
 import com.mashome.domain.security.SecurityRoles
 import com.mashome.domain.user.UserId
 import io.quarkus.security.Authenticated
@@ -100,8 +99,7 @@ class PostResource @Inject constructor(
             attachments = attachmentsCommand,
             tags = req.tags ?: emptyList(),
             type = validType,
-            assigneeId = req.assigneeId?.let { UserId(it) },
-            authorId = (securityIdentity.principal as Identity).userId
+            assigneeId = req.assigneeId?.let { UserId(it) }
         )
 
         val result = service.create(command)

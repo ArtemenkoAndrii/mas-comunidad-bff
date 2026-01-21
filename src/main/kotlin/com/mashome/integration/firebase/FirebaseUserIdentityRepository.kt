@@ -10,12 +10,12 @@ import com.mashome.common.Email
 import com.mashome.common.await
 import com.mashome.domain.community.CommunityId
 import com.mashome.domain.identity.IdToken
-import com.mashome.domain.identity.Identity
 import com.mashome.domain.identity.IdentityId
-import com.mashome.domain.identity.IdentityRepository
 import com.mashome.domain.identity.IdentityRepositoryException
 import com.mashome.domain.identity.Password
-import com.mashome.domain.identity.SessionCookie
+import com.mashome.domain.identity.UserIdentity
+import com.mashome.domain.identity.UserIdentityRepository
+import com.mashome.domain.identity.UserSessionToken
 import com.mashome.domain.user.User
 import com.mashome.domain.user.UserId
 import io.quarkus.logging.Log
@@ -25,10 +25,10 @@ import kotlin.time.Duration
 
 
 @ApplicationScoped
-class FirebaseIdentityRepository @Inject constructor(
+class FirebaseUserIdentityRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth
-) : IdentityRepository {
-    override suspend fun create(identity: Identity, pwd: Password) =
+) : UserIdentityRepository {
+    override suspend fun create(identity: UserIdentity, pwd: Password) =
         try {
             doCreate(identity, pwd)
         } catch (e: FirebaseAuthException) {
@@ -41,7 +41,7 @@ class FirebaseIdentityRepository @Inject constructor(
             }
         }
 
-    override suspend fun update(identity: Identity) =
+    override suspend fun update(identity: UserIdentity) =
         try {
             doUpdate(identity)
         } catch (e: FirebaseAuthException) {
@@ -58,35 +58,35 @@ class FirebaseIdentityRepository @Inject constructor(
         firebaseAuth.deleteUserAsync(identityId.value).await()
     }
 
-    override suspend fun lookup(email: Email): Identity? =
+    override suspend fun lookup(email: Email): UserIdentity? =
         try {
             firebaseAuth.getUserByEmailAsync(email.value)
                 .await()
-                .toIdentity()
+                .toUserIdentity()
         } catch (e: FirebaseAuthException) {
             if (e.authErrorCode == AuthErrorCode.USER_NOT_FOUND) null else throw e
         } catch (_: IllegalArgumentException) {
             null
         }
 
-    override suspend fun verify(token: IdToken): Identity? =
+    override suspend fun verify(token: IdToken): UserIdentity? =
         try {
             firebaseAuth.verifyIdTokenAsync(token.value, false)
                 .await()
-                .toIdentity()
+                .toUserIdentity()
         } catch (e: FirebaseAuthException) {
             when (e.authErrorCode) {
                 AuthErrorCode.EXPIRED_ID_TOKEN -> null
                 AuthErrorCode.REVOKED_ID_TOKEN -> null
-                else -> throw e
+                else -> null
             }
         }
 
-    override suspend fun verify(cookie: SessionCookie): Identity? =
+    override suspend fun verify(cookie: UserSessionToken): UserIdentity? =
         try {
             firebaseAuth.verifySessionCookieAsync(cookie.value, false)
                 .await()
-                .toIdentity()
+                .toUserIdentity()
         } catch (e: FirebaseAuthException) {
             when (e.authErrorCode) {
                 AuthErrorCode.EXPIRED_SESSION_COOKIE -> null
@@ -94,7 +94,7 @@ class FirebaseIdentityRepository @Inject constructor(
             }
         }
 
-    override suspend fun createCookie(token: IdToken, expiresIn: Duration): SessionCookie? {
+    override suspend fun createCookie(token: IdToken, expiresIn: Duration): UserSessionToken? {
         val options = SessionCookieOptions
             .builder()
             .setExpiresIn(expiresIn.inWholeMilliseconds)
@@ -103,7 +103,7 @@ class FirebaseIdentityRepository @Inject constructor(
         return try {
             firebaseAuth.createSessionCookieAsync(token.value, options)
                 .await()
-                .let { SessionCookie(it) }
+                .let { UserSessionToken(it) }
         } catch (e: Exception) {
             when (e) {
                 is FirebaseAuthException if e.authErrorCode == AuthErrorCode.USER_NOT_FOUND -> null
@@ -113,7 +113,7 @@ class FirebaseIdentityRepository @Inject constructor(
         }
     }
 
-    private suspend fun doCreate(identity: Identity, pwd: Password) {
+    private suspend fun doCreate(identity: UserIdentity, pwd: Password) {
         val uid = identity.id.value
 
         val request = UserRecord.CreateRequest()
@@ -137,7 +137,7 @@ class FirebaseIdentityRepository @Inject constructor(
         }
     }
 
-    private suspend fun doUpdate(identity: Identity) {
+    private suspend fun doUpdate(identity: UserIdentity) {
         val uid = identity.id.value
 
         val request = UserRecord.UpdateRequest(uid)
@@ -169,10 +169,10 @@ class FirebaseIdentityRepository @Inject constructor(
             User.Role.OWNER
         }
 
-    private fun FirebaseToken.toIdentity(): Identity {
+    private fun FirebaseToken.toUserIdentity(): UserIdentity {
         val email = requireNotNull(email) { "Token email is null" }
         val displayName = requireNotNull(name) { "Token displayName is null" }
-        return Identity(
+        return UserIdentity(
             id = IdentityId(uid),
             email = Email(email),
             displayName = displayName,
@@ -182,11 +182,11 @@ class FirebaseIdentityRepository @Inject constructor(
         )
     }
 
-    private fun UserRecord.toIdentity(): Identity {
+    private fun UserRecord.toUserIdentity(): UserIdentity {
         val email = requireNotNull(email) { "Token email is null" }
         val displayName = requireNotNull(displayName) { "Token displayName is null" }
 
-        return Identity(
+        return UserIdentity(
             id = IdentityId(uid),
             email = Email(email),
             displayName = displayName,

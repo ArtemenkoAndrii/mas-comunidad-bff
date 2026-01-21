@@ -8,7 +8,6 @@ import com.mashome.domain.user.UserId
 
 data class CreatePostCommand(
     val communityId: CommunityId,
-    val authorId: UserId,
     val title: String,
     val text: String,
     val type: Post.Type,

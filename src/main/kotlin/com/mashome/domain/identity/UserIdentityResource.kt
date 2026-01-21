@@ -1,10 +1,12 @@
 package com.mashome.domain.identity
 
+import com.mashome.common.UnexpectedException
 import com.mashome.common.buildOk
 import com.mashome.domain.community.Community
 import com.mashome.domain.community.CommunityId
 import com.mashome.domain.community.CommunityResult
 import com.mashome.domain.community.CommunityService
+import com.mashome.domain.security.IdentityPrincipal
 import com.mashome.domain.security.SecurityAttributes
 import com.mashome.domain.user.User
 import com.mashome.domain.user.UserId
@@ -28,8 +30,8 @@ import kotlin.time.Duration.Companion.days
 @Path("/auth")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-class IdentityResource @Inject constructor(
-    private val identityService: IdentityService,
+class UserIdentityResource @Inject constructor(
+    private val userIdentityService: UserIdentityService,
     private val securityIdentity: SecurityIdentity,
     private val communityService: CommunityService,
     private val userService: UserService
@@ -49,8 +51,11 @@ class IdentityResource @Inject constructor(
     @Path("/me")
     @Authenticated
     open suspend fun me(): Response {
-        val principal = getUser((securityIdentity.principal as? Identity)?.userId)
-        val community = getCommunity(securityIdentity.attributes[SecurityAttributes.COMMUNITY_ID] as CommunityId)
+        val identity = (securityIdentity.principal as? IdentityPrincipal)?.identity
+            ?: throw UnexpectedException("Security identity is empty")
+
+        val principal = getUser((identity as? UserIdentity)?.userId)
+        val community = getCommunity(securityIdentity.attributes[SecurityAttributes.COMMUNITY_ID] as? CommunityId)
 
         val response = AuthMeResponse(
             authenticated = true,
@@ -65,16 +70,16 @@ class IdentityResource @Inject constructor(
         return buildOk(response)
     }
 
-    private fun hasCookie() = securityIdentity.credentials.any { it is SessionCookie }
+    private fun hasCookie() = securityIdentity.credentials.any { it is UserSessionToken }
 
     private suspend fun buildCookie(): NewCookie {
         val token: IdToken = securityIdentity.credentials.firstNotNullOfOrNull { it as? IdToken }
             ?: throw NotAuthorizedException("Session expired or token revoked")
         val expiresIn = 7.days
-        val cookie = identityService.createCookie(token, expiresIn)
+        val cookie = userIdentityService.createCookie(token, expiresIn)
 
         return when(cookie) {
-            is SessionCookieResult.Success ->
+            is UserSessionTokenResult.Success ->
                 Builder(COOKIE_NAME)
                     .value(cookie.value.value)
                     .httpOnly(true)
@@ -84,7 +89,7 @@ class IdentityResource @Inject constructor(
                     .maxAge(expiresIn.inWholeSeconds.toInt())
                     .build()
 
-            is SessionCookieResult.AuthFailed ->
+            is UserSessionTokenResult.AuthFailed ->
                 throw NotAuthorizedException("Session expired or token revoked")
         }
     }

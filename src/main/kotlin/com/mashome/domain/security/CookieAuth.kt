@@ -1,9 +1,11 @@
 package com.mashome.domain.security
 
-import com.mashome.domain.identity.IdentityResult
-import com.mashome.domain.identity.IdentityService
-import com.mashome.domain.identity.SessionCookie
-import io.quarkus.logging.Log
+import com.mashome.domain.identity.GuestIdentityResult
+import com.mashome.domain.identity.GuestIdentityService
+import com.mashome.domain.identity.GuestSessionToken
+import com.mashome.domain.identity.UserIdentityResult
+import com.mashome.domain.identity.UserIdentityService
+import com.mashome.domain.identity.UserSessionToken
 import io.quarkus.security.identity.AuthenticationRequestContext
 import io.quarkus.security.identity.IdentityProvider
 import io.quarkus.security.identity.IdentityProviderManager
@@ -25,7 +27,7 @@ import kotlinx.coroutines.runBlocking
 class CookieAuth : HttpAuthenticationMechanism {
 
     override fun getCredentialTypes(): MutableSet<Class<out AuthenticationRequest>> =
-        mutableSetOf(CookiesAuthRequest::class.java)
+        mutableSetOf(SessionCookie::class.java)
 
     override fun authenticate(
         context: RoutingContext,
@@ -37,15 +39,16 @@ class CookieAuth : HttpAuthenticationMechanism {
             return Uni.createFrom().nullItem()
         }
 
-        val sessionCookie = request.cookies().find { it.name == SESSION_COOKIE_NAME }
+        val bearer = request.getAuthorizationToken()
+        val sessionCookie = request.getSessionCookie()
 
-        if (getUserSessionCookie(sessionCookie?.value) == null) {
+        if (bearer != null || sessionCookie == null) {
             return Uni.createFrom().nullItem()
         }
 
         return identityProviderManager.authenticate(
             HttpSecurityUtils.setRoutingContextAttribute(
-                CookiesAuthRequest(sessionCookie!!),
+                sessionCookie,
                 context
             )
         )
@@ -65,44 +68,62 @@ class CookieAuth : HttpAuthenticationMechanism {
 
 @ApplicationScoped
 class CookieIdentityProvider @Inject constructor(
-    private val identityService: IdentityService
-) : IdentityProvider<CookiesAuthRequest> {
+    private val userIdentityService: UserIdentityService,
+    private val guestIdentityService: GuestIdentityService,
+) : IdentityProvider<SessionCookie> {
 
-    override fun getRequestType(): Class<CookiesAuthRequest> {
-        return CookiesAuthRequest::class.java
+    override fun getRequestType(): Class<SessionCookie> {
+        return SessionCookie::class.java
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun authenticate(
-        request: CookiesAuthRequest,
+        request: SessionCookie,
         context: AuthenticationRequestContext
     ): Uni<SecurityIdentity> =
-        try {
-            // TODO: replace with CompletableFuture-to-Uni
-            runBlocking {
-                val cookie = SessionCookie(request.cookie.value)
-                val result = identityService
-                    .verify(cookie)
-
-                if (result is IdentityResult.Success) {
-                    val securityIdentity = QuarkusSecurityIdentity.builder()
-                        .setPrincipal(result.value)
-                        .addRole(mapRole(result.value.role))
-                        .addAttribute(SecurityAttributes.COMMUNITY_ID, result.value.communityId)
-                        .addCredential(cookie)
-                        .build()
-
-                    Uni.createFrom().item { securityIdentity }
-                } else {
-                    Uni.createFrom().nullItem()
-                }
+        // TODO: replace with CompletableFuture-to-Uni
+        runBlocking {
+            val rawSession = request.session
+            if (isUserSession(rawSession)) {
+                buildUserSecurityIdentity(rawSession)
+            } else {
+                buildGuestSecurityIdentity(rawSession)
             }
-        } catch (e: Exception) {
-            Log.error("""
-                Authentication with ID token failed.
-                User was not allowed to log in.
-            """.trimIndent(), e)
+        }
 
+    private suspend fun buildUserSecurityIdentity(rawSession: String): Uni<SecurityIdentity> {
+        val token = UserSessionToken(rawSession)
+        val result = userIdentityService.verify(token)
+
+        return if (result is UserIdentityResult.Success) {
+            val securityIdentity = QuarkusSecurityIdentity.builder()
+                .setPrincipal(IdentityPrincipal(result.value))
+                .addRole(mapRole(result.value.role))
+                .addAttribute(SecurityAttributes.COMMUNITY_ID, result.value.communityId)
+                .addCredential(token)
+                .build()
+
+            Uni.createFrom().item { securityIdentity }
+        } else {
             Uni.createFrom().nullItem()
         }
+    }
+
+    private suspend fun buildGuestSecurityIdentity(rawSession: String): Uni<SecurityIdentity> {
+        val token = GuestSessionToken(rawSession)
+        val result = guestIdentityService.verify(token)
+
+        return if (result is GuestIdentityResult.Success) {
+            val securityIdentity = QuarkusSecurityIdentity.builder()
+                .setPrincipal(IdentityPrincipal(result.value))
+                .addRole(SecurityRoles.GUEST)
+                .addAttribute(SecurityAttributes.COMMUNITY_ID, result.value.communityId)
+                .addCredential(token)
+                .build()
+
+            Uni.createFrom().item { securityIdentity }
+        } else {
+            Uni.createFrom().nullItem()
+        }
+    }
 }

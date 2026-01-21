@@ -49,11 +49,15 @@ dependencies {
     // --- Jackson support ---
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 
+    // --- Token verification ---
+    implementation("com.nimbusds:nimbus-jose-jwt:9.37")
+
     compileOnly("com.google.auto.service:auto-service-annotations:1.1.1")
 
     // --- Tests ---
     testImplementation("io.quarkus:quarkus-junit5")
     testImplementation("io.rest-assured:rest-assured")
+    testImplementation("io.quarkiverse.mockk:quarkus-junit5-mockk:3.1.0")
 }
 
 group = "com.mashome"

@@ -7,12 +7,9 @@ import com.mashome.domain.community.Community
 import com.mashome.domain.community.CommunityId
 import com.mashome.domain.community.CommunityResult
 import com.mashome.domain.community.CommunityService
-import com.mashome.domain.identity.Identity
-import com.mashome.domain.user.UserException
 import com.mashome.domain.user.UserId
 import com.mashome.domain.user.UserResult
 import com.mashome.domain.user.UserService
-import io.quarkus.security.identity.SecurityIdentity
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import java.time.Instant
@@ -23,8 +20,7 @@ class PostService @Inject constructor(
     val repository: PostRepository,
     val communityService: CommunityService,
     val userService: UserService,
-    val assetService: AssetService,
-    val securityIdentity: SecurityIdentity
+    val assetService: AssetService
 ) {
     private val userCache = ConcurrentHashMap<UserId, String>()
 
@@ -55,7 +51,7 @@ class PostService @Inject constructor(
         val newPost = Post(
             id = PostId(nextId()),
             communityId = validCommunity.id,
-            authorId = command.authorId,
+            authorId = userService.getCurrentUserId(),
             type = command.type,
             title = command.title,
             text = command.text,
@@ -78,7 +74,7 @@ class PostService @Inject constructor(
         val originalPost = repository.getById(command.postId)
             ?: return PostResult.Error.NotFound
 
-        if (originalPost.authorId != currentUserId()) {
+        if (originalPost.authorId != userService.getCurrentUserId()) {
             return PostResult.Error.Forbidden
         }
 
@@ -106,9 +102,9 @@ class PostService @Inject constructor(
         val originalPost = repository.getById(command.postId!!)
             ?: return PostResult.Error.NotFound
 
-//        if (originalPost.authorId != currentUserId()) {
-//            return PostResult.Error.Forbidden
-//        }
+        if (originalPost.authorId != userService.getCurrentUserId()) {
+            return PostResult.Error.Forbidden
+        }
 
         val newAttachments = createAttachments(command)
 
@@ -127,7 +123,7 @@ class PostService @Inject constructor(
         val originalPost = repository.getById(command.postId)
             ?: return PostResult.Error.NotFound
 
-        if (originalPost.authorId != currentUserId()) {
+        if (originalPost.authorId != userService.getCurrentUserId()) {
             return PostResult.Error.Forbidden
         }
 
@@ -164,13 +160,6 @@ class PostService @Inject constructor(
 
     private suspend fun validCommunityOrNull(id: CommunityId): Community? =
         (communityService.getById(id) as? CommunityResult.Success)?.value
-
-    private fun currentUserId(): UserId {
-        val identity = securityIdentity.principal as? Identity
-            ?: throw UserException("Missing userId in security context")
-
-        return identity.userId
-    }
 
     private suspend fun enrich(post: Post): Post {
         if (userCache[post.authorId] == null) {
