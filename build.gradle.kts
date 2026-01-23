@@ -36,6 +36,7 @@ dependencies {
     implementation("io.quarkiverse.googlecloudservices:quarkus-google-cloud-firestore")
     implementation("io.quarkiverse.googlecloudservices:quarkus-google-cloud-firebase-admin")
     implementation("io.quarkiverse.googlecloudservices:quarkus-google-cloud-storage")
+    implementation("io.quarkiverse.googlecloudservices:quarkus-google-cloud-pubsub")
 
     // --- Kotlin / Coroutines ---
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")

@@ -7,6 +7,7 @@ import com.mashome.domain.community.Community
 import com.mashome.domain.community.CommunityId
 import com.mashome.domain.community.CommunityResult
 import com.mashome.domain.community.CommunityService
+import com.mashome.domain.community.DomainEventBus
 import com.mashome.domain.user.UserId
 import com.mashome.domain.user.UserResult
 import com.mashome.domain.user.UserService
@@ -20,7 +21,8 @@ class PostService @Inject constructor(
     val repository: PostRepository,
     val communityService: CommunityService,
     val userService: UserService,
-    val assetService: AssetService
+    val assetService: AssetService,
+    val bus: DomainEventBus
 ) {
     private val userCache = ConcurrentHashMap<UserId, String>()
 
@@ -64,6 +66,13 @@ class PostService @Inject constructor(
         )
 
         repository.save(newPost)
+
+        bus.publish(PostCreated(
+            postId = newPost.id.value,
+            communityId = newPost.communityId.value,
+            title = newPost.title,
+            preview = newPost.text.take(100)
+        ))
 
         enrich(newPost)
 
